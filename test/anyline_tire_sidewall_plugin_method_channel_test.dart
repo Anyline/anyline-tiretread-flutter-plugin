@@ -145,6 +145,207 @@ void main() {
     });
   });
 
+  group('scan events', () {
+    // Sends an event from "native" to Dart, as the bridges do with
+    // invokeMethod on the same channel.
+    Future<void> sendEvent(Object? scanId, Object? type) async {
+      final data = const StandardMethodCodec().encodeMethodCall(MethodCall(
+        SidewallConstants.METHOD_ON_EVENT,
+        <String, Object?>{
+          SidewallConstants.EXTRA_SCAN_ID: scanId,
+          SidewallConstants.EVENT_TYPE: type,
+        },
+      ));
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(channel.name, data, (_) {});
+    }
+
+    int scanIdOf(MethodCall call) =>
+        (call.arguments as Map)[SidewallConstants.EXTRA_SCAN_ID] as int;
+
+    tearDown(() {
+      // The plugin installs its call handler on the channel; remove it so the
+      // next test's plugin instance starts clean.
+      channel.setMethodCallHandler(null);
+    });
+
+    test('maps CameraStarted and ScannerClosed in the order native sends them',
+        () async {
+      final log = <String>[];
+      setMockHandler((call) async {
+        final scanId = scanIdOf(call);
+        await sendEvent(scanId, SidewallConstants.EVENT_TYPE_CAMERA_STARTED);
+        await sendEvent(scanId, SidewallConstants.EVENT_TYPE_SCANNER_CLOSED);
+        return <String, dynamic>{
+          'kind': 'completed',
+          'resultJson': '{}',
+          'imageBytes': Uint8List(0),
+        };
+      });
+
+      final outcome = await platform.scan(
+        clientId: 'client-1',
+        onEvent: (event) => log.add(event.runtimeType.toString()),
+      );
+      log.add('outcome');
+
+      expect(outcome, isA<TswScanCompleted>());
+      expect(log, ['TswCameraStarted', 'TswScannerClosed', 'outcome']);
+    });
+
+    test('delivers ScannerClosed only once', () async {
+      final events = <TswScanEvent>[];
+      setMockHandler((call) async {
+        final scanId = scanIdOf(call);
+        await sendEvent(scanId, SidewallConstants.EVENT_TYPE_SCANNER_CLOSED);
+        await sendEvent(scanId, SidewallConstants.EVENT_TYPE_SCANNER_CLOSED);
+        return <String, dynamic>{'kind': 'aborted'};
+      });
+
+      await platform.scan(clientId: 'client-1', onEvent: events.add);
+
+      expect(events.whereType<TswScannerClosed>(), hasLength(1));
+    });
+
+    test('ignores an unknown event type', () async {
+      final events = <TswScanEvent>[];
+      setMockHandler((call) async {
+        final scanId = scanIdOf(call);
+        await sendEvent(scanId, 'someFutureEvent');
+        await sendEvent(scanId, SidewallConstants.EVENT_TYPE_SCANNER_CLOSED);
+        return <String, dynamic>{'kind': 'aborted'};
+      });
+
+      final outcome =
+          await platform.scan(clientId: 'client-1', onEvent: events.add);
+
+      expect(outcome, isA<TswScanAborted>());
+      expect(events, hasLength(1));
+      expect(events.single, isA<TswScannerClosed>());
+    });
+
+    test('ignores an event for an unknown scan', () async {
+      final events = <TswScanEvent>[];
+      setMockHandler((call) async {
+        await sendEvent(
+            scanIdOf(call) + 100, SidewallConstants.EVENT_TYPE_CAMERA_STARTED);
+        return <String, dynamic>{'kind': 'aborted'};
+      });
+
+      await platform.scan(clientId: 'client-1', onEvent: events.add);
+
+      expect(events, isEmpty);
+    });
+
+    test('a second scan started from ScannerClosed keeps both scans working',
+        () async {
+      final firstEvents = <TswScanEvent>[];
+      final secondEvents = <TswScanEvent>[];
+      Future<TswScanOutcome>? second;
+      var calls = 0;
+      setMockHandler((call) async {
+        final scanId = scanIdOf(call);
+        calls++;
+        if (calls == 1) {
+          await sendEvent(scanId, SidewallConstants.EVENT_TYPE_CAMERA_STARTED);
+          await sendEvent(scanId, SidewallConstants.EVENT_TYPE_SCANNER_CLOSED);
+          return <String, dynamic>{
+            'kind': 'completed',
+            'resultJson': '{"first":true}',
+            'imageBytes': Uint8List(0),
+          };
+        }
+        await sendEvent(scanId, SidewallConstants.EVENT_TYPE_CAMERA_STARTED);
+        await sendEvent(scanId, SidewallConstants.EVENT_TYPE_SCANNER_CLOSED);
+        return <String, dynamic>{'kind': 'aborted'};
+      });
+
+      final first = await platform.scan(
+        clientId: 'client-1',
+        onEvent: (event) {
+          firstEvents.add(event);
+          if (event is TswScannerClosed) {
+            second =
+                platform.scan(clientId: 'client-1', onEvent: secondEvents.add);
+          }
+        },
+      );
+
+      expect(first, isA<TswScanCompleted>());
+      expect((first as TswScanCompleted).resultJson, '{"first":true}');
+      expect(second, isNotNull);
+      expect(await second, isA<TswScanAborted>());
+      expect(firstEvents.map((e) => e.runtimeType),
+          [TswCameraStarted, TswScannerClosed]);
+      expect(secondEvents.map((e) => e.runtimeType),
+          [TswCameraStarted, TswScannerClosed]);
+    });
+
+    for (final refusal in <String, Map<String, dynamic>>{
+      'by the plugin': {
+        'kind': 'failed',
+        'error': {'code': 'INVALID_ARGUMENT', 'message': 'no host'},
+        SidewallConstants.OUTCOME_REFUSED: true,
+      },
+      'by the SDK, already running': {
+        'kind': 'failed',
+        'error': {'code': 'ALREADY_RUNNING', 'message': 'busy'},
+      },
+      'by the SDK, invalid correlation ID': {
+        'kind': 'failed',
+        'error': {'code': 'INVALID_UUID', 'message': 'bad id'},
+      },
+    }.entries) {
+      test('a scan refused ${refusal.key} gets no later event', () async {
+        final events = <TswScanEvent>[];
+        late int scanId;
+        setMockHandler((call) async {
+          scanId = scanIdOf(call);
+          return refusal.value;
+        });
+
+        final outcome =
+            await platform.scan(clientId: 'client-1', onEvent: events.add);
+        await sendEvent(scanId, SidewallConstants.EVENT_TYPE_SCANNER_CLOSED);
+
+        expect(outcome, isA<TswScanFailed>());
+        expect(events, isEmpty);
+      });
+    }
+
+    test('a failed scan that presented a scanner still gets ScannerClosed',
+        () async {
+      final events = <TswScanEvent>[];
+      late int scanId;
+      setMockHandler((call) async {
+        scanId = scanIdOf(call);
+        return <String, dynamic>{
+          'kind': 'failed',
+          'error': {'code': 'UPLOAD_FAILED', 'message': 'offline'},
+        };
+      });
+
+      await platform.scan(clientId: 'client-1', onEvent: events.add);
+      await sendEvent(scanId, SidewallConstants.EVENT_TYPE_SCANNER_CLOSED);
+
+      expect(events.single, isA<TswScannerClosed>());
+    });
+
+    test('a scan without onEvent sends no scan id', () async {
+      Map<String, dynamic>? capturedArguments;
+      setMockHandler((call) async {
+        capturedArguments = Map<String, dynamic>.from(call.arguments as Map);
+        return <String, dynamic>{'kind': 'aborted'};
+      });
+
+      final outcome = await platform.scan(clientId: 'client-1');
+
+      expect(outcome, isA<TswScanAborted>());
+      expect(capturedArguments?.containsKey(SidewallConstants.EXTRA_SCAN_ID),
+          false);
+    });
+  });
+
   group('isSupported', () {
     test('returns supported when native reports supported', () async {
       setMockHandler((methodCall) async {

@@ -5,13 +5,14 @@
 
 # Single source of truth for the bundled AnylineTireTreadSdk. The checksum is the
 # SHA-256 of the xcframework archive, and matches the one published in the SDK's
-# Package.swift. Both lines are updated together at release time — keep adjacent.
-anyline_ttr_sdk_version  = '16.2.0'
-anyline_ttr_sdk_checksum = '7c679ec955b072afc68a547820c9f3710195b182b83786163183b64bc683a263'
+# Package.swift. anyline_tire_tread_plugin/Package.swift pins the same two values.
+# The release script updates both files together; keep these two lines adjacent.
+anyline_ttr_sdk_version  = '17.0.0'
+anyline_ttr_sdk_checksum = 'bbb4702df8b0b67cadf41194c96aea3233be9a3dab924d4e4b9cc6bb7c6697aa'
 
 Pod::Spec.new do |s|
   s.name             = 'anyline_tire_tread_plugin'
-  s.version          = '16.2.0'
+  s.version          = '17.0.0'
   s.summary          = 'The Anyline Tire Tread Flutter Plugin allows you to measure tire tread depth and wear with a mobile device.'
   s.description      = <<-DESC
 The Anyline Tire Tread Flutter Plugin allows you to measure tire tread depth and wear with a mobile device.
@@ -20,7 +21,7 @@ The Anyline Tire Tread Flutter Plugin allows you to measure tire tread depth and
   s.license          = { :file => '../LICENSE' }
   s.author           = { 'Anyline GmbH' => 'capture-team@anyline.com' }
   s.source           = { :path => '.' }
-  s.source_files = 'Classes/**/*'
+  s.source_files = 'anyline_tire_tread_plugin/Sources/anyline_tire_tread_plugin/**/*.swift'
   s.dependency 'Flutter'
 
   # The Anyline Tire Tread SDK is vendored as a prebuilt xcframework fetched at
@@ -38,9 +39,7 @@ The Anyline Tire Tread Flutter Plugin allows you to measure tire tread depth and
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386' }
   s.swift_version = '5.0'
 
-  # If your plugin requires a privacy manifest, for example if it uses any
-  # required reason APIs, update the PrivacyInfo.xcprivacy file to describe your
-  # plugin's privacy impact, and then uncomment this line. For more information,
-  # see https://developer.apple.com/documentation/bundleresources/privacy_manifest_files
-  # s.resource_bundles = {'anyline_tire_tread_plugin_privacy' => ['Resources/PrivacyInfo.xcprivacy']}
+  # The plugin's privacy manifest. Swift Package Manager ships the same file
+  # (resources in anyline_tire_tread_plugin/Package.swift).
+  s.resource_bundles = {'anyline_tire_tread_plugin_privacy' => ['anyline_tire_tread_plugin/Sources/anyline_tire_tread_plugin/PrivacyInfo.xcprivacy']}
 end

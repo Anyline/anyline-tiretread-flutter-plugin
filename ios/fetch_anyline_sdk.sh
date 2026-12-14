@@ -8,18 +8,19 @@
 # placed next to this script where s.vendored_frameworks expects it.
 #
 # The version and checksum are passed in by the podspec, which is the single
-# source of truth for both.
+# source of truth for both. An archive URL, if given, replaces the default one.
 #
-# Usage: sh fetch_anyline_sdk.sh <version> <sha256>
+# Usage: sh fetch_anyline_sdk.sh <version> <sha256> [<archive-url>]
 #
 
 set -e
 
 version="$1"
 checksum="$2"
+archive_url="${3:-}"
 
 if [ -z "$version" ] || [ -z "$checksum" ]; then
-  echo "usage: sh $0 <version> <sha256>" >&2
+  echo "usage: sh $0 <version> <sha256> [<archive-url>]" >&2
   exit 1
 fi
 
@@ -27,22 +28,9 @@ framework="AnylineTireTreadSdk.xcframework"
 stamp="$framework/.anyline-vendored-version"
 expected="$version $checksum"
 
-# A release candidate (X.Y.Z-rc.N) is published to the release-candidates
-# channel, and its archive name carries only the base version X.Y.Z.
-case "$version" in
-  *-rc.*)
-    channel="release-candidates"
-    archive_version="${version%%-*}"
-    ;;
-  *)
-    channel="stable"
-    archive_version="$version"
-    ;;
-esac
-
 # The _spm_ archive holds the xcframework at its root; the _cocoapods_ variant
 # nests it one level deeper and would need a strip step.
-url="https://ttr-sdk-ios.anyline.io/$channel/$version/AnylineTireTreadSdk_spm_$archive_version.zip"
+url="${archive_url:-https://ttr-sdk-ios.anyline.io/stable/$version/AnylineTireTreadSdk_spm_$version.zip}"
 
 # Key the cache on version+checksum rather than mere directory existence, so
 # bumping the SDK never silently builds against a previously fetched copy.

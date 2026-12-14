@@ -3,8 +3,8 @@ version = "1.0-SNAPSHOT"
 
 buildscript {
     ext{
-        kotlin_version = "2.0.21"
-        tiretread_sdk_version = '16.2.0'
+        kotlin_version = "2.2.21"
+        tiretread_sdk_version = '17.0.0'
     }
     repositories {
         google()
@@ -30,6 +30,24 @@ allprojects {
 apply plugin: "com.android.library"
 apply plugin: "kotlin-android"
 apply plugin: "kotlinx-serialization"
+
+// The TTR SDK 17 needs Kotlin 2.2 or later. Fail with this message instead of Kotlin's
+// "incompatible version of Kotlin" metadata error; skip the check if the API is unknown.
+def anylineLoadedKotlinVersion = null
+try {
+    anylineLoadedKotlinVersion = org.jetbrains.kotlin.gradle.plugin.KotlinPluginWrapperKt.getKotlinPluginVersion(logger)
+} catch (Throwable ignored) {
+}
+def anylineKotlinMatch = (anylineLoadedKotlinVersion ?: '') =~ /^(\d+)\.(\d+)/
+if (anylineKotlinMatch.find()) {
+    def anylineKotlinMajor = anylineKotlinMatch.group(1) as int
+    def anylineKotlinMinor = anylineKotlinMatch.group(2) as int
+    if (anylineKotlinMajor < 2 || (anylineKotlinMajor == 2 && anylineKotlinMinor < 2)) {
+        throw new GradleException("anyline_tire_tread_plugin needs Kotlin 2.2 or later on Android; " +
+            "this build uses Kotlin ${anylineLoadedKotlinVersion}. In android/settings.gradle, set the version of " +
+            "the org.jetbrains.kotlin.android plugin to 2.2 or later.")
+    }
+}
 
 android {
     if (project.android.hasProperty("namespace")) {
@@ -65,7 +83,7 @@ android {
         // Coroutines — used by the sidewall plugin's suspend isSupported() call.
         // The SDK depends on coroutines transitively but only at runtime scope,
         // so declare it explicitly for compilation. Matches the SDK's version.
-        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
+        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
         testImplementation("org.jetbrains.kotlin:kotlin-test")
         testImplementation("org.mockito:mockito-core:5.5.0")

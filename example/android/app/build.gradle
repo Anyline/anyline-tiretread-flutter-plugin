@@ -40,6 +40,13 @@ android {
         versionName = flutter.versionName
     }
 
+    // Flutter 3.50 passes flutter_assets through the Android Gradle Plugin's asset merge. Its default
+    // ignore pattern drops dot-files (".*"), which removes this app's .env (the license key) from the
+    // APK. This is the default pattern without ".*".
+    androidResources {
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

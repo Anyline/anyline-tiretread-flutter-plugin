@@ -418,7 +418,7 @@ class UiConfig {
   ///
   /// Parses the following JSON keys:
   /// - `measurementSystem`: Unit system (Metric or Imperial)
-  /// - `appearance`: UI appearance style (None, Classic, or Neon)
+  /// - `appearance`: UI appearance style (Neon, or the deprecated Classic)
   /// - `scanSpeed`: Scanning speed preference (Fast or Slow)
   /// - `distanceIndicatorConfig`: Distance indicator configuration
   /// - `focusPointTooltipConfig`: Focus point tooltip configuration
@@ -488,6 +488,9 @@ class UiConfig {
   MeasurementSystem? measurementSystem;
 
   /// UI appearance style combining visual theme and haptic feedback.
+  ///
+  /// [Appearance.Neon] is the default. [Appearance.Classic] is deprecated and
+  /// will be removed in the next major release.
   Appearance? appearance;
 
   /// Scanning speed preference affecting capture rate and quality.

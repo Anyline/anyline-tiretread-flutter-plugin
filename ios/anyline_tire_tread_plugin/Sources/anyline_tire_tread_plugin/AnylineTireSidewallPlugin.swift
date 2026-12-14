@@ -9,12 +9,16 @@ import AnylineTireTreadSdk
 /// package declares a single `pluginClass` per platform.
 public class AnylineTireSidewallPlugin: NSObject, FlutterPlugin {
 
-    private var pendingScanResult: FlutterResult?
+    private let channel: FlutterMethodChannel
+
+    private init(channel: FlutterMethodChannel) {
+        self.channel = channel
+    }
 
     public static func register(with registrar: FlutterPluginRegistrar) {
         let channel = FlutterMethodChannel(name: SidewallConstants.CHANNEL,
                                            binaryMessenger: registrar.messenger())
-        let instance = AnylineTireSidewallPlugin()
+        let instance = AnylineTireSidewallPlugin(channel: channel)
         registrar.addMethodCallDelegate(instance, channel: channel)
     }
 
@@ -34,38 +38,65 @@ public class AnylineTireSidewallPlugin: NSObject, FlutterPlugin {
 
     // MARK: - SDK Methods
 
+    // The scan id is set when the Dart caller passed onEvent; only then does the
+    // SDK get an onEvent, so a scan without it behaves as before events
+    // existed. Each scan replies through its own `result`; the single-flight
+    // guard is the SDK's, which refuses a second scan with ALREADY_RUNNING and
+    // accepts one started from ScannerClosed.
     private func scan(result: @escaping FlutterResult, call: FlutterMethodCall) {
-        if pendingScanResult != nil {
-            result(failedOutcome(code: .alreadyRunning, message: "A sidewall scan is already in progress"))
-            return
-        }
-
         // Present from the topmost view controller (parity with the tread
         // scanner): presenting from the root VC fails when another controller
         // is already presented.
         guard let presenter = topViewController() else {
-            result(failedOutcome(code: .invalidArgument,
-                                 message: "Unable to present scan: no active view controller"))
+            result(refusedOutcome(code: .invalidArgument,
+                                  message: "Unable to present scan: no active view controller"))
             return
         }
 
         let arguments = call.arguments as? [String: Any]
         let clientId = arguments?[SidewallConstants.EXTRA_CLIENT_ID] as? String ?? ""
         let configJson = arguments?[SidewallConstants.EXTRA_CONFIG_JSON] as? String
+        let scanId = (arguments?[SidewallConstants.EXTRA_SCAN_ID] as? NSNumber)?.intValue
+        let config = buildConfig(configJson)
 
-        pendingScanResult = result
-
-        AnylineTireSidewallScanner().scan(
-            from: presenter,
-            clientId: clientId,
-            config: buildConfig(configJson)
-        ) { [weak self] scanResult in
+        let onResult: (TswScanResult) -> Void = { [weak self] scanResult in
             DispatchQueue.main.async {
-                guard let pending = self?.pendingScanResult else { return }
-                self?.pendingScanResult = nil
-                pending(self?.serialize(scanResult) ?? [:])
+                result(self?.serialize(scanResult) ?? [:])
             }
         }
+        let scanner = AnylineTireSidewallScanner()
+        if let scanId = scanId {
+            scanner.scan(
+                from: presenter,
+                clientId: clientId,
+                config: config,
+                onEvent: { [weak self] event in
+                    DispatchQueue.main.async {
+                        self?.sendEvent(scanId: scanId, event: event)
+                    }
+                },
+                onResult: onResult
+            )
+        } else {
+            scanner.scan(from: presenter, clientId: clientId, config: config, onResult: onResult)
+        }
+    }
+
+    // Forwards a known SDK event to Dart. An event type this plugin version
+    // does not know is not forwarded.
+    private func sendEvent(scanId: Int, event: TswScanEvent) {
+        let type: String
+        if event is TswScanEvent.CameraStarted {
+            type = SidewallConstants.EVENT_TYPE_CAMERA_STARTED
+        } else if event is TswScanEvent.ScannerClosed {
+            type = SidewallConstants.EVENT_TYPE_SCANNER_CLOSED
+        } else {
+            return
+        }
+        channel.invokeMethod(SidewallConstants.METHOD_ON_EVENT, arguments: [
+            SidewallConstants.EXTRA_SCAN_ID: scanId,
+            SidewallConstants.EVENT_TYPE: type,
+        ])
     }
 
     private func isSupported(result: @escaping FlutterResult) {
@@ -119,14 +150,15 @@ public class AnylineTireSidewallPlugin: NSObject, FlutterPlugin {
         return ["kind": "aborted"]
     }
 
-    private func failedOutcome(code: ErrorCode, message: String) -> [String: Any] {
+    // A scan the plugin refused before presenting a scanner: no event follows.
+    private func refusedOutcome(code: ErrorCode, message: String) -> [String: Any] {
         let error = SdkError(
             code: code,
             type: ErrorType.companion.fromCode(code: code),
             message: message,
             debug: nil
         )
-        return ["kind": "failed", "error": error.toMap()]
+        return ["kind": "failed", "error": error.toMap(), SidewallConstants.OUTCOME_REFUSED: true]
     }
 
     private func buildConfig(_ configJson: String?) -> TswScannerConfig {

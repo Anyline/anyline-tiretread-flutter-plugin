@@ -1,3 +1,45 @@
+## 17.0.0
+
+### Breaking Changes
+
+- **Minimum Flutter version raised to 3.27.0 (Dart 3.6.0).** The plugin declared Flutter 3.3.0 before, but its Dart constraint already required Flutter 3.24.4.
+
+  **Migration Required**:
+  - Upgrade your app to Flutter 3.27.0 or later.
+  - If your app stays on a Flutter version older than 3.27.0, it cannot upgrade to this release. `flutter pub get` keeps it on the last plugin version that supports its Flutter version.
+
+- **[Android] Minimum Kotlin version raised to 2.2** (was 2.0.21). The bundled Anyline Tire Tread SDK 17.0.0 uses Ktor 3.6.2, which needs Kotlin 2.2 or later.
+
+  **Migration Required**:
+  - In `android/settings.gradle`, set the version of the `org.jetbrains.kotlin.android` plugin to 2.2 or later, for example `id "org.jetbrains.kotlin.android" version "2.2.21" apply false`. Apps created with Flutter 3.38 or later already use Kotlin 2.2 or later.
+  - With an older Kotlin, the Android build stops with `anyline_tire_tread_plugin needs Kotlin 2.2 or later on Android`.
+
+### Added
+
+- Tire Sidewall scan events. `TireSidewallPlugin.scan` takes an optional `onEvent` callback that receives `TswCameraStarted` when the camera shows its first frame and `TswScannerClosed` once the scanner is gone and the camera is released. From `TswScannerClosed` on, your app can open the camera again, for example to start the next scan. Calls without `onEvent` behave as before. See "Scan events" in the README.
+- [iOS] Swift Package Manager support. With Swift Package Manager on, the default since Flutter 3.44, Flutter adds the plugin as a Swift package and no longer warns that the plugin lacks Swift Package Manager support. The plugin resolves the SDK through the [Anyline Tire Tread Swift package](https://github.com/Anyline/anyline-tiretread-spm-module) at the exact SDK version it ships with. CocoaPods keeps working as before.
+
+### Changed
+
+- Updated the bundled Anyline Tire Tread SDK to 17.0.0 (Android & iOS). It uses Ktor 3.6.2 and no longer brings OkHttp into your Android app. Its changes are listed in this section.
+- [iOS] Your app now includes the privacy manifests of the plugin and of the bundled Tire Tread SDK, with Swift Package Manager and with CocoaPods. The plugin's manifest declares no tracking, no collected data and no required-reason APIs. The SDK's manifest declares the data the SDK can collect, so App Store Connect no longer reports missing API declarations for it. After updating, review your app's privacy report in Xcode. See [iOS Privacy Manifest](https://documentation.anyline.com/tiretreadsdk-component/latest/advanced/ios-privacy-manifest.html).
+
+### Deprecated
+
+- The Classic appearance (`Appearance.Classic`, or `"appearance": "Classic"` in a JSON config) is deprecated and will be removed in the next major release. Use `Neon`, the default. Classic keeps working until it is removed; Dart code that uses `Appearance.Classic` gets a deprecation warning.
+
+### Fixed
+
+- [Android] Fixed the Tire Sidewall Scanner failing right after the camera opened in release builds made with Android Gradle Plugin 9 and R8 ("Couldn't find TensorFlow Lite runtime's InterpreterFactoryImpl class"). The bundled Tire Tread SDK now ships the R8 rules TensorFlow Lite needs.
+
+### Security
+
+- The bundled Tire Tread SDK 17.0.0 uses Ktor 3.6.2, which fixes CVE-2024-49580, CVE-2025-29904 and the Ktor CVEs published in 2026. Dependency scanners reported the first two for earlier versions.
+
+### Dependencies
+
+Tire Tread SDK 17.0.0: [Release Notes](https://documentation.anyline.com/tiretreadsdk-component/latest/release-notes.html#17-0-0-2026-12-14).
+
 ## 16.2.0
 
 ### Added

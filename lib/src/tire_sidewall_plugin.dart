@@ -2,6 +2,7 @@ import 'package:anyline_tire_tread_plugin/src/anyline_tire_sidewall_plugin_platf
 import 'package:anyline_tire_tread_plugin/src/models/tire_sidewall_config.dart';
 import 'package:anyline_tire_tread_plugin/src/models/tire_sidewall_support.dart';
 import 'package:anyline_tire_tread_plugin/src/tire_sidewall_outcome.dart';
+import 'package:anyline_tire_tread_plugin/src/tire_sidewall_scan_event.dart';
 
 /// Flutter entry point for the Anyline **Tire Sidewall (TSW)** scanner.
 ///
@@ -36,10 +37,20 @@ class TireSidewallPlugin {
   ///
   /// [clientId] is required and identifies the integrator to the sidewall
   /// backend. [config] is optional; omit it to use the SDK defaults.
+  ///
+  /// [onEvent] is optional and receives the scan's [TswScanEvent]s on the main
+  /// isolate: [TswCameraStarted] when the camera shows its first frame, and
+  /// [TswScannerClosed] once the scanner is gone and the camera is released.
+  /// Starting another scan from [TswScannerClosed] is supported. A refused
+  /// scan (for example, one already running) completes with [TswScanFailed]
+  /// and sends no events. New event types may be added, so keep a `default`
+  /// branch when you switch over the event.
   Future<TswScanOutcome> scan(
-      {required String clientId, TireSidewallConfig? config}) {
+      {required String clientId,
+      TireSidewallConfig? config,
+      void Function(TswScanEvent event)? onEvent}) {
     return AnylineTireSidewallPluginPlatform.instance
-        .scan(clientId: clientId, config: config);
+        .scan(clientId: clientId, config: config, onEvent: onEvent);
   }
 
   /// Checks whether this device can run the sidewall scanner.

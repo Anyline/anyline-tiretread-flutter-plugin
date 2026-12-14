@@ -1054,8 +1054,35 @@ class _HomeScreenState extends State<HomeScreen> {
       final config = _includeCorrelationId
           ? (TireSidewallConfig()..correlationId = _correlationId)
           : null;
+      // onEvent reports what happens during the scan, on the main isolate.
+      // TswScannerClosed means the scanner is gone and the camera is
+      // released: the point to start your next step, even one that opens the
+      // camera. The reading still arrives separately as the outcome, before or
+      // after TswScannerClosed.
       final outcome = await tireSidewallPlugin.scan(
-          clientId: EnvInfo.sidewallClientId, config: config);
+        clientId: EnvInfo.sidewallClientId,
+        config: config,
+        onEvent: (event) {
+          if (!mounted) return;
+          switch (event) {
+            // The outcome can arrive first when the scan fails right after the
+            // camera starts; don't overwrite it.
+            case TswCameraStarted():
+              if (_sidewallLoading) {
+                setState(() => _sidewallStatus = 'Camera started');
+              }
+            // The reading may already be here; only show the wait if it isn't.
+            case TswScannerClosed():
+              if (_sidewallLoading) {
+                setState(() => _sidewallStatus =
+                    'Scanner closed, waiting for the reading…');
+              }
+            // Newer plugin versions can add events.
+            default:
+              break;
+          }
+        },
+      );
       if (!mounted) return;
       setState(() {
         _sidewallLoading = false;

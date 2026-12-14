@@ -7,6 +7,7 @@ import android.os.Looper
 import io.anyline.tiretread.sdk.api.AnylineTireSidewallScanner
 import io.anyline.tiretread.sdk.api.ErrorCode
 import io.anyline.tiretread.sdk.api.SdkError
+import io.anyline.tiretread.sdk.api.TswScanEvent
 import io.anyline.tiretread.sdk.api.TswScanResult
 import io.anyline.tiretread.sdk.api.TswSupportStatus
 import io.anyline.tiretread.sdk.tsw.ui.configs.TswScannerConfig
@@ -42,10 +43,10 @@ class AnylineTireSidewallPlugin : FlutterPlugin, MethodCallHandler, ActivityAwar
     private lateinit var channel: MethodChannel
     private var applicationContext: Context? = null
     private var activityPluginBinding: ActivityPluginBinding? = null
-    private var pendingScanResult: Result? = null
 
-    // The SDK delivers the scan result on a background dispatcher
-    // (Dispatchers.Default); MethodChannel replies must be on the main thread.
+    // MethodChannel replies and calls must be on the main thread. The SDK already
+    // delivers sidewall results and events there; onMain keeps this true if that
+    // ever changes.
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val mainScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
@@ -74,7 +75,8 @@ class AnylineTireSidewallPlugin : FlutterPlugin, MethodCallHandler, ActivityAwar
             SidewallConstants.METHOD_SCAN -> {
                 val clientId = call.argument<String>(SidewallConstants.EXTRA_CLIENT_ID) ?: ""
                 val configJson = call.argument<String>(SidewallConstants.EXTRA_CONFIG_JSON)
-                scan(clientId, configJson, result)
+                val scanId = call.argument<Int>(SidewallConstants.EXTRA_SCAN_ID)
+                scan(clientId, configJson, scanId, result)
             }
             SidewallConstants.METHOD_IS_SUPPORTED -> isSupported(result)
             SidewallConstants.METHOD_RESOLVE_PLAY_SERVICES -> resolvePlayServices(result)
@@ -105,33 +107,50 @@ class AnylineTireSidewallPlugin : FlutterPlugin, MethodCallHandler, ActivityAwar
 
     // SDK methods
 
-    private fun scan(clientId: String, configJson: String?, result: Result) {
+    // [scanId] is set when the Dart caller passed onEvent; only then does the
+    // SDK get an onEvent, so a scan without it behaves as before events
+    // existed. Each scan replies through its own [result]; the single-flight
+    // guard is the SDK's, which refuses a second scan with ALREADY_RUNNING and
+    // accepts one started from ScannerClosed.
+    private fun scan(clientId: String, configJson: String?, scanId: Int?, result: Result) {
         val context = hostContext()
         if (context == null) {
             result.success(
-                failedOutcome(ErrorCode.INVALID_ARGUMENT, "Plugin is not attached to a context"),
-            )
-            return
-        }
-        if (pendingScanResult != null) {
-            result.success(
-                failedOutcome(ErrorCode.ALREADY_RUNNING, "A sidewall scan is already in progress"),
+                refusedOutcome(ErrorCode.INVALID_ARGUMENT, "Plugin is not attached to a context"),
             )
             return
         }
 
-        pendingScanResult = result
-        AnylineTireSidewallScanner().scan(
-            from = context,
-            clientId = clientId,
-            config = buildConfig(configJson),
-        ) { scanResult ->
-            onMain {
-                val pending = pendingScanResult ?: return@onMain
-                pendingScanResult = null
-                pending.success(serialize(scanResult))
-            }
+        val onResult: (TswScanResult) -> Unit = { scanResult ->
+            onMain { result.success(serialize(scanResult)) }
         }
+        val scanner = AnylineTireSidewallScanner()
+        val config = buildConfig(configJson)
+        if (scanId == null) {
+            scanner.scan(from = context, clientId = clientId, config = config, onResult = onResult)
+        } else {
+            scanner.scan(
+                from = context,
+                clientId = clientId,
+                config = config,
+                onEvent = { event -> onMain { sendEvent(scanId, event) } },
+                onResult = onResult,
+            )
+        }
+    }
+
+    // Forwards a known SDK event to Dart. An event type this plugin version
+    // does not know is not forwarded.
+    private fun sendEvent(scanId: Int, event: TswScanEvent) {
+        val type = when (event) {
+            is TswScanEvent.CameraStarted -> SidewallConstants.EVENT_TYPE_CAMERA_STARTED
+            is TswScanEvent.ScannerClosed -> SidewallConstants.EVENT_TYPE_SCANNER_CLOSED
+            else -> return
+        }
+        channel.invokeMethod(
+            SidewallConstants.METHOD_ON_EVENT,
+            mapOf(SidewallConstants.EXTRA_SCAN_ID to scanId, SidewallConstants.EVENT_TYPE to type),
+        )
     }
 
     private fun isSupported(result: Result) {
@@ -185,9 +204,11 @@ class AnylineTireSidewallPlugin : FlutterPlugin, MethodCallHandler, ActivityAwar
         else -> mapOf("supported" to true)
     }
 
-    private fun failedOutcome(code: ErrorCode, message: String): Map<String, Any?> = mapOf(
+    // A scan the plugin refused before presenting a scanner: no event follows.
+    private fun refusedOutcome(code: ErrorCode, message: String): Map<String, Any?> = mapOf(
         "kind" to "failed",
         "error" to SdkError(code = code, message = message).toMap(),
+        SidewallConstants.OUTCOME_REFUSED to true,
     )
 
     private fun buildConfig(configJson: String?): TswScannerConfig {

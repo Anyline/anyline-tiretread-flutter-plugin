@@ -2,6 +2,7 @@ import 'package:anyline_tire_tread_plugin/src/anyline_tire_sidewall_plugin_metho
 import 'package:anyline_tire_tread_plugin/src/models/tire_sidewall_config.dart';
 import 'package:anyline_tire_tread_plugin/src/models/tire_sidewall_support.dart';
 import 'package:anyline_tire_tread_plugin/src/tire_sidewall_outcome.dart';
+import 'package:anyline_tire_tread_plugin/src/tire_sidewall_scan_event.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 abstract class AnylineTireSidewallPluginPlatform extends PlatformInterface {
@@ -20,7 +21,9 @@ abstract class AnylineTireSidewallPluginPlatform extends PlatformInterface {
   }
 
   Future<TswScanOutcome> scan(
-      {required String clientId, TireSidewallConfig? config}) {
+      {required String clientId,
+      TireSidewallConfig? config,
+      void Function(TswScanEvent event)? onEvent}) {
     throw UnimplementedError('scan() has not been implemented.');
   }
 
