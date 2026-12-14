@@ -129,8 +129,8 @@ class MethodChannelAnylineTireTreadPlugin
       {required String measurementUUID,
       ShoulderWear? left,
       ShoulderWear? right}) async {
-    final result = await methodChannel.invokeMethod<String>(
-        Constants.METHOD_SEND_SHOULDER_WEAR_FEEDBACK, {
+    final result = await methodChannel
+        .invokeMethod<String>(Constants.METHOD_SEND_SHOULDER_WEAR_FEEDBACK, {
       Constants.EXTRA_MEASUREMENT_UUID: measurementUUID,
       Constants.EXTRA_SHOULDER_WEAR_LEFT_WORN: left?.isWorn,
       Constants.EXTRA_SHOULDER_WEAR_RIGHT_WORN: right?.isWorn,

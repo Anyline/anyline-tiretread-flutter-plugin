@@ -11,13 +11,17 @@ class MockAnylineTireSidewallPluginPlatform
     implements AnylineTireSidewallPluginPlatform {
   String? lastClientId;
   TireSidewallConfig? lastConfig;
+  void Function(TswScanEvent event)? lastOnEvent;
   int resolvePlayServicesCalls = 0;
 
   @override
   Future<TswScanOutcome> scan(
-      {required String clientId, TireSidewallConfig? config}) {
+      {required String clientId,
+      TireSidewallConfig? config,
+      void Function(TswScanEvent event)? onEvent}) {
     lastClientId = clientId;
     lastConfig = config;
+    lastOnEvent = onEvent;
     return Future.value(
       TswScanCompleted(resultJson: '{}', imageBytes: Uint8List(0)),
     );
@@ -73,6 +77,20 @@ void main() {
 
       expect(mock.lastClientId, 'client-9');
       expect(mock.lastConfig, isNull);
+    });
+
+    test('scan forwards onEvent to the platform', () async {
+      void onEvent(TswScanEvent event) {}
+
+      await plugin.scan(clientId: 'client-9', onEvent: onEvent);
+
+      expect(mock.lastOnEvent, same(onEvent));
+    });
+
+    test('scan forwards a null onEvent when none is provided', () async {
+      await plugin.scan(clientId: 'client-9');
+
+      expect(mock.lastOnEvent, isNull);
     });
 
     test('isSupported delegates to the platform', () async {

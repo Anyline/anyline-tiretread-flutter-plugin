@@ -6,6 +6,13 @@ This Flutter plugin provides an interface to the Anyline Tire Tread SDK, allowin
 
 This SDK requires devices with advanced camera capabilities that provide depth/distance information such as *lens focus distance*. Not all devices support this feature. We recommend testing on your target devices to verify compatibility. In order to use the Anyline Tire Tread SDK Flutter Plugin, please see to it that the following requirements are met:
 
+### Flutter
+
+- Flutter 3.27.0 or later
+- Dart 3.6.0 or later
+
+Newer Flutter versions can require newer Android tooling than the minimums listed below. For example, Flutter 3.50 requires Gradle 9.3.1, Android Gradle Plugin 9.1.1 and Kotlin 2.4.10 in your app.
+
 ### Android
 
 #### Device
@@ -23,8 +30,8 @@ Your development/application environment is required to have at least the follow
 - Gradle 8.7 (minimum required by Tire Tread SDK 14.0.0+)
   - id 'com.android.application' version '8.7.3' apply false
 - Android Gradle Plugin 8.5.1+ (minimum required by Tire Tread SDK 14.0.0+)
-- Kotlin 2.0.21
-  - id 'org.jetbrains.kotlin.android' version '2.0.21' apply false
+- Kotlin 2.2.21 (Kotlin 2.2 or later, required by Tire Tread SDK 17.0.0+)
+  - id 'org.jetbrains.kotlin.android' version '2.2.21' apply false
 - compileSdk 36 (Android 15, required for 16KB page size compliance)
   - android { compileSdk 36 ...
 - targetSdk 36
@@ -33,6 +40,8 @@ Your development/application environment is required to have at least the follow
   - ... minSdk 23 ...
 
 > **Note**: Tire Tread SDK 15.0.0+ requires Gradle 8.7+ and AGP 8.5.1+ for Android 15 compliance (16KB page sizes).
+
+> **Note**: Tire Tread SDK 17.0.0+ requires Kotlin 2.2 or later. Apps created with Flutter 3.38 or later already use it. In an older app, raise the version of `org.jetbrains.kotlin.android` in `android/settings.gradle`. With an older Kotlin, the build stops with `anyline_tire_tread_plugin needs Kotlin 2.2 or later on Android`.
 
 ### iOS
 
@@ -84,9 +93,12 @@ repositories {
 
 > **_NOTE:_** Find more information about adding Anyline Tire Tread SDK as dependency [here](https://documentation.anyline.com/tiretreadsdk-component/latest/getting-started.html#add-the-anyline-tire-tread-sdk-as-dependency).
 
-On **iOS** there is nothing to add. The plugin brings the Anyline Tire Tread SDK with it, and `pod install` puts it in place.
+On **iOS** there is nothing to add. The plugin brings the Anyline Tire Tread SDK with it, through Swift Package Manager or through CocoaPods, whichever your app uses:
 
-If you are curious what changed: the plugin used to resolve the iOS SDK from CocoaPods Trunk as a normal pod dependency. It now downloads a prebuilt `AnylineTireTreadSdk.xcframework` from the Anyline CDN while `pod install` runs, and checks it against a SHA-256 pinned in the plugin's podspec. Your integration steps are unchanged: install the plugin, run `pod install`. The two failure modes this introduces are described under [iOS installation troubleshooting](#ios-installation-troubleshooting).
+- **Swift Package Manager** (the default since Flutter 3.44; can be turned on from Flutter 3.27): Flutter adds the plugin as a Swift package. The plugin depends on the [Anyline Tire Tread Swift package](https://github.com/Anyline/anyline-tiretread-spm-module) at the exact SDK version it was released with. If your app also adds that package directly, use the same version.
+- **CocoaPods** (Swift Package Manager turned off, for example with `flutter config --no-enable-swift-package-manager`): `pod install` downloads a prebuilt `AnylineTireTreadSdk.xcframework` from the Anyline CDN and checks it against a SHA-256 pinned in the plugin's podspec. The two failure modes this introduces are described under [iOS installation troubleshooting](#ios-installation-troubleshooting).
+
+Both ways ship the same SDK binary and the plugin's privacy manifest.
 
 ### Install via pub.dev
 
@@ -100,7 +112,7 @@ Alternatively, your IDE might support `flutter pub get`. Check their documentati
 
 ### iOS installation troubleshooting
 
-Two things can go wrong specifically because the iOS SDK is downloaded during `pod install`. Neither affects Android.
+With CocoaPods, two things can go wrong specifically because the iOS SDK is downloaded during `pod install`. Neither affects Android or Swift Package Manager.
 
 **The framework is missing and `pod install` will not fetch it again**
 
@@ -528,6 +540,37 @@ switch (outcome) {
 ```
 
 The captured `imageBytes` is returned in **3:4 (portrait)** orientation — size any preview accordingly. Parse `resultJson` with your JSON library of choice.
+
+### Scan events (optional)
+
+Pass `onEvent` to follow the scan while it runs. It receives `TswScanEvent`s on the main isolate:
+
+- `TswCameraStarted`: the camera shows its first frame. Sent at most once, and not sent when the scanner closes before the camera starts.
+- `TswScannerClosed`: the scanner is gone and the camera is released. Sent exactly once for every scan that opened the scanner, also when the scan was aborted or failed. From here on you can show your own screen or open the camera again, for example to start another scan.
+
+`TswScannerClosed` says nothing about the reading: that is still the outcome `scan` completes with, which can arrive before or after `TswScannerClosed`. A scan that is refused before the scanner opens (for example with `ALREADY_RUNNING`) sends no events.
+
+New event types may be added in later versions, so keep a `default` branch when you switch over an event:
+
+```dart
+final outcome = await tireSidewallPlugin.scan(
+  clientId: '<YOUR_CLOUD_API_CLIENT_ID>',
+  onEvent: (event) {
+    switch (event) {
+      case TswCameraStarted():
+        hideLoading();
+      case TswScannerClosed():
+        // The camera is free: start the next scan, also one that uses the camera.
+        startNextScan();
+      default:
+        // Newer plugin versions may add events.
+        break;
+    }
+  },
+);
+```
+
+Without `onEvent`, `scan` behaves as before: a second scan is accepted only once the first one's outcome has arrived.
 
 ### Configuration (optional)
 

@@ -5,9 +5,11 @@ description: "Demonstrates how to use the anyline_tire_tread_plugin plugin."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
 environment:
-  sdk: ^3.5.4
+  sdk: ^3.6.0
+  # The Android host uses AGP 9, and the lock file needs the Dart that ships with Flutter 3.50.
+  flutter: '>=3.50.0'
 
-version:  16.2.0
+version: 17.0.0
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
