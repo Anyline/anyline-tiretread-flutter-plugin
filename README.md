@@ -439,16 +439,19 @@ To send user corrected region values, use the `sendTreadDepthResultFeedback` fun
 > **_IMPORTANT:_** You can only provide feedback for the regions returned by the SDK in the `TreadDepthResult` object.
 > The values of all regions need to be added to the list before sending the feedback.
 
-The TreadResultRegion objects can be initialized with Millimeters or Inches, e.g.:
+Build each `TreadResultRegion` from millimeters, inches or 32nds of an inch:
 
 ```dart
-TreadResultRegion regionMm = TreadResultRegion.initMm(available: true,valueMm: 1.2);
-TreadResultRegion regionInch = TreadResultRegion.initInch(available: true,valueInch: 0.047);
+TreadResultRegion regionMm = TreadResultRegion.initMm(available: true, valueMm: 1.2);
+TreadResultRegion regionInch = TreadResultRegion.initInch(available: true, valueInch: 0.047);
+TreadResultRegion region32nds = TreadResultRegion.initInch32nds(available: true, valueInch32nds: 2);
 
-List<TreadResultRegion>  myCorrectedResults =  [regionMm, regionInch];
+List<TreadResultRegion> myCorrectedResults = [regionMm, regionInch, region32nds];
 
 await tireTreadPlugin.sendTreadDepthResultFeedback(measurementUUID: _uuid, resultRegions: myCorrectedResults);
 ```
+
+The feedback sends the millimeter value of each region. `valueInch` and `valueInch32nds` are derived from `valueMm`, and setting either one updates `valueMm`, so you can also correct a region from the scan result by changing its value in any unit.
 
 ### User Corrected Shoulder Wear (BETA)
 

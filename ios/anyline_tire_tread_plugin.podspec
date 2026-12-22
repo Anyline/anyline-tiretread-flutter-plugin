@@ -12,7 +12,7 @@ anyline_ttr_sdk_checksum = 'bbb4702df8b0b67cadf41194c96aea3233be9a3dab924d4e4b9c
 
 Pod::Spec.new do |s|
   s.name             = 'anyline_tire_tread_plugin'
-  s.version          = '17.0.0'
+  s.version          = '17.1.0'
   s.summary          = 'The Anyline Tire Tread Flutter Plugin allows you to measure tire tread depth and wear with a mobile device.'
   s.description      = <<-DESC
 The Anyline Tire Tread Flutter Plugin allows you to measure tire tread depth and wear with a mobile device.
