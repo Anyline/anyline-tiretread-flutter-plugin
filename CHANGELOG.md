@@ -1,3 +1,17 @@
+## 17.1.0
+
+### Added
+
+- `TreadResultRegion.initInch32nds` creates a region from a tread depth in 32nds of an inch. Use it to send a correction that the user entered in 32nds.
+
+### Fixed
+
+- Tread depth corrections entered in inches or 32nds of an inch were sent to the backend as 0 mm or as the scanned value. This happened when a region was created with only `valueInch` or `valueInch32nds`, or when one of them was changed after the scan. Now changing either one also updates `valueMm`, which is the value that is sent. The inch values are now calculated the same way as in the Android and iOS SDKs.
+
+### Dependencies
+
+Tire Tread SDK 17.0.0 (unchanged): [Release Notes](https://documentation.anyline.com/tiretreadsdk-component/latest/release-notes.html#17-0-0-2026-12-14).
+
 ## 17.0.0
 
 ### Breaking Changes

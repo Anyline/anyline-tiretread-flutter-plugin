@@ -229,4 +229,90 @@ void main() {
       expect(result.regions![1].valueMm, 0.0);
     });
   });
+
+  /// The native SDK keeps the value in millimeters and derives the inch values
+  /// from it. Only `value_mm` reaches the backend, so every way of
+  /// setting a value must end up in `valueMm` and in `toJson()['value_mm']`.
+  group('TreadResultRegion millimeters as source of truth', () {
+    const mmPer32nd = 25.4 / 32;
+
+    test('initInch32nds derives mm and round-trips the 32nds', () {
+      final region =
+          TreadResultRegion.initInch32nds(available: true, valueInch32nds: 10);
+      expect(region.available, true);
+      expect(region.valueMm, closeTo(10 * mmPer32nd, 1e-9));
+      expect(region.valueInch, closeTo(10 / 32, 1e-9));
+      expect(region.valueInch32nds, 10);
+      expect(region.toJson()['value_mm'], closeTo(7.9375, 1e-9));
+    });
+
+    test('default constructor with only valueInch32nds sends the matching mm',
+        () {
+      final region = TreadResultRegion(available: true, valueInch32nds: 10);
+      expect(region.toJson()['value_mm'], closeTo(7.9375, 1e-9));
+    });
+
+    test('default constructor with only valueInch sends the matching mm', () {
+      final region = TreadResultRegion(available: true, valueInch: 0.25);
+      expect(region.valueMm, closeTo(6.35, 1e-9));
+      expect(region.valueInch32nds, 8);
+    });
+
+    test('default constructor prefers valueMm, then valueInch', () {
+      expect(
+          TreadResultRegion(valueMm: 3.0, valueInch: 1.0, valueInch32nds: 1)
+              .valueMm,
+          3.0);
+      expect(TreadResultRegion(valueInch: 0.25, valueInch32nds: 1).valueMm,
+          closeTo(6.35, 1e-9));
+    });
+
+    test('default constructor without arguments is unavailable and 0', () {
+      final region = TreadResultRegion();
+      expect(region.available, false);
+      expect(region.valueMm, 0.0);
+      expect(region.valueInch, 0.0);
+      expect(region.valueInch32nds, 0);
+    });
+
+    test('editing 32nds or inches on a scanned region updates the mm sent', () {
+      final region =
+          TreadResultRegion.fromJson({'available': true, 'value_mm': 4.0});
+      region.valueInch32nds = 10;
+      expect(region.toJson()['value_mm'], closeTo(7.9375, 1e-9));
+      region.valueInch = 0.25;
+      expect(region.toJson()['value_mm'], closeTo(6.35, 1e-9));
+    });
+
+    test('inch values follow a changed valueMm', () {
+      final region = TreadResultRegion.initMm(available: true, valueMm: 4.0);
+      region.valueMm = 7.9375;
+      expect(region.valueInch, closeTo(0.3125, 1e-9));
+      expect(region.valueInch32nds, 10);
+    });
+
+    test('fromJson derives the inch values from value_mm', () {
+      final region = TreadResultRegion.fromJson({
+        'available': true,
+        'value_mm': 4.0,
+        'value_inch': 9.0,
+        'value_inch_32nds': 99,
+      });
+      expect(region.valueInch, closeTo(4.0 / 25.4, 1e-9));
+      expect(region.valueInch32nds, 5);
+    });
+
+    test('32nds round half to even, like Kotlin round() in the native SDK', () {
+      // Both values give exactly x.5 32nds; Dart's round() would give 1 and 7.
+      expect(TreadResultRegion.initGlobalMm(0.396875).valueInch32nds, 0);
+      expect(TreadResultRegion.initGlobalMm(5.159375).valueInch32nds, 6);
+    });
+
+    test('millimeterToInch32nds no longer changes the region', () {
+      final region = TreadResultRegion.initMm(available: true, valueMm: 4.0);
+      region.millimeterToInch32nds();
+      expect(region.valueMm, 4.0);
+      expect(region.valueInch32nds, 5);
+    });
+  });
 }

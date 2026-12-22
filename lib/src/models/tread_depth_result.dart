@@ -133,31 +133,40 @@ class MeasurementInfo {
 
 /// Represents a tread depth measurement for a specific region or the entire tire.
 ///
-/// Stores depth values in multiple units: millimeters, inches, and 32nds of an inch.
+/// The value is stored in millimeters, like in the native SDK. [valueInch]
+/// and [valueInch32nds] are derived from [valueMm], and setting either one
+/// sets [valueMm]. Only the millimeter value is sent with
+/// `sendTreadDepthResultFeedback`.
 class TreadResultRegion {
-  /// Creates a new instance of [TreadResultRegion] with default values.
-  TreadResultRegion(
-      {this.available = false,
-      this.valueMm = 0.0,
-      this.valueInch = 0.0,
-      this.valueInch32nds = 0});
+  /// Creates a new instance of [TreadResultRegion].
+  ///
+  /// Without arguments, the region is not available and its value is 0. The
+  /// value is taken from `valueMm` when it is given, else from `valueInch`,
+  /// else from `valueInch32nds`.
+  TreadResultRegion({
+    this.available = false,
+    double? valueMm,
+    double? valueInch,
+    int? valueInch32nds,
+  }) : valueMm = valueMm ??
+            (valueInch != null
+                ? _inchToMillimeter(valueInch)
+                : valueInch32nds != null
+                    ? _inch32ndsToMillimeter(valueInch32nds)
+                    : 0.0);
 
   /// Creates a [TreadResultRegion] from a millimeter value.
-  ///
-  /// Automatically converts to inch and 32nds of inch.
-  TreadResultRegion.initMm({required this.available, required this.valueMm}) {
-    valueInch = valueMm / 25.4;
-    millimeterToInch32nds();
-  }
+  TreadResultRegion.initMm({required this.available, required this.valueMm});
 
   /// Creates a [TreadResultRegion] from an inch value.
-  ///
-  /// Automatically converts to millimeters and 32nds of inch.
   TreadResultRegion.initInch(
-      {required this.available, required this.valueInch}) {
-    valueMm = (valueInch * 25.4);
-    millimeterToInch32nds();
-  }
+      {required this.available, required double valueInch})
+      : valueMm = _inchToMillimeter(valueInch);
+
+  /// Creates a [TreadResultRegion] from a value in 32nds of an inch.
+  TreadResultRegion.initInch32nds(
+      {required this.available, required int valueInch32nds})
+      : valueMm = _inch32ndsToMillimeter(valueInch32nds);
 
   /// Creates a global (average) measurement from a millimeter value.
   TreadResultRegion.initGlobalMm(double value)
@@ -171,39 +180,34 @@ class TreadResultRegion {
   ///
   /// SDK v15 omits fields that equal their defaults (`available=false`,
   /// `value_mm=0.0`, ...) from the serialized JSON, so every field must be
-  /// treated as optional. Missing unit conversions are derived from
-  /// `value_mm`.
-  TreadResultRegion.fromJson(Map<String, dynamic> json) {
-    available = json['available'] as bool? ?? false;
-    valueMm = (json['value_mm'] as num?)?.toDouble() ?? 0.0;
-    valueInch = (json['value_inch'] as num?)?.toDouble() ?? valueMm / 25.4;
-    valueInch32nds = (json['value_inch_32nds'] as num?)?.toInt() ??
-        (valueMm / 25.4 * 32).round();
-    shoulderWear = json['shoulder_wear'] != null
-        ? ShoulderWear.fromJson(json['shoulder_wear'] as Map<String, dynamic>)
-        : null;
-  }
-
-  /// Converts the millimeter value to 32nds of an inch.
-  ///
-  /// Updates the [valueInch32nds] property based on the current [valueMm].
-  void millimeterToInch32nds() {
-    var inch = valueMm / 25.4;
-    var inch32nds = (inch * 32).round();
-    valueInch32nds = inch32nds.toInt();
-  }
+  /// treated as optional. The inch values are derived from `value_mm`;
+  /// `value_inch` and `value_inch_32nds` in the map are not read.
+  TreadResultRegion.fromJson(Map<String, dynamic> json)
+      : available = json['available'] as bool? ?? false,
+        valueMm = (json['value_mm'] as num?)?.toDouble() ?? 0.0,
+        shoulderWear = json['shoulder_wear'] != null
+            ? ShoulderWear.fromJson(
+                json['shoulder_wear'] as Map<String, dynamic>)
+            : null;
 
   /// Whether this measurement is available and valid.
-  bool available = false;
+  bool available;
 
   /// Tread depth value in millimeters.
-  double valueMm = 0.0;
+  double valueMm;
 
-  /// Tread depth value in inches.
-  double valueInch = 0.0;
+  /// Tread depth value in inches, derived from [valueMm].
+  double get valueInch => _millimeterToInch(valueMm);
 
-  /// Tread depth value in 32nds of an inch (common US tire measurement).
-  int valueInch32nds = 0;
+  /// Sets [valueMm] from an inch value.
+  set valueInch(double value) => valueMm = _inchToMillimeter(value);
+
+  /// Tread depth value in 32nds of an inch (common US tire measurement),
+  /// derived from [valueMm].
+  int get valueInch32nds => _millimeterToInch32nds(valueMm);
+
+  /// Sets [valueMm] from a value in 32nds of an inch.
+  set valueInch32nds(int value) => valueMm = _inch32ndsToMillimeter(value);
 
   /// BETA: Shoulder wear estimate, set only on the first and the last region.
   ///
@@ -211,6 +215,10 @@ class TreadResultRegion {
   /// `shoulderWearEnabled` was not set on `TireTreadPlugin.initialize`, and
   /// whenever there is no estimate.
   ShoulderWear? shoulderWear;
+
+  /// Does nothing: [valueInch32nds] is always derived from [valueMm]. Kept
+  /// so that existing calls still compile.
+  void millimeterToInch32nds() {}
 
   /// Converts this region to a JSON map.
   Map<String, dynamic> toJson() {
@@ -224,6 +232,28 @@ class TreadResultRegion {
     }
     return data;
   }
+}
+
+// Unit conversions as in the native SDK (DistanceUnitConvert.kt), in the same
+// order of operations, so both give the same values.
+double _inchToMillimeter(double inch) => inch * 25.4;
+
+double _millimeterToInch(double millimeter) => millimeter / 25.4;
+
+double _inch32ndsToMillimeter(int inch32nds) =>
+    _inchToMillimeter(inch32nds / 32.0);
+
+int _millimeterToInch32nds(double millimeter) =>
+    _roundHalfEven(_millimeterToInch(millimeter) * 32);
+
+// Kotlin's round() rounds ties to the even integer; Dart's round() rounds them
+// away from zero.
+int _roundHalfEven(double value) {
+  final floor = value.floor();
+  final fraction = value - floor;
+  if (fraction > 0.5) return floor + 1;
+  if (fraction < 0.5) return floor;
+  return floor.isEven ? floor : floor + 1;
 }
 
 /// BETA: Shoulder wear estimate for the tire shoulder next to an outer region.
